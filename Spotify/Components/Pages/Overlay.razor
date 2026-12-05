@@ -1,0 +1,102 @@
+@page "/overlay"
+@layout Layout.OverlayLayout
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject SpotifyApiService Spotify
+
+<PageTitle>Spotify Overlay</PageTitle>
+
+<main class="spotify-overlay-page">
+    @if (_track is not null)
+    {
+        <section class="spotify-card" aria-label="Aktueller Spotify-Titel">
+            @if (!string.IsNullOrWhiteSpace(_track.ImageUrl))
+            {
+                <img class="spotify-cover" src="@_track.ImageUrl" alt="Albumcover: @_track.Album" />
+            }
+            <div class="spotify-info">
+                <div class="spotify-eyebrow"><span class="spotify-dot"></span> @_status</div>
+                <div class="spotify-title">@_track.Title</div>
+                <div class="spotify-artist">@_track.Artist</div>
+                <div class="spotify-progress" aria-label="Wiedergabefortschritt">
+                    <span style="width: @ProgressPercent"></span>
+                </div>
+            </div>
+            <div class="spotify-mark" aria-label="Spotify">♫</div>
+        </section>
+    }
+    else if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <section class="spotify-overlay-message">@_message <a href="/">Setup öffnen</a></section>
+    }
+</main>
+
+@code {
+    private readonly CancellationTokenSource _stopPolling = new();
+    private Task? _pollTask;
+    private NowPlaying? _track;
+    private string? _message;
+    private string _status = "LIVE";
+    private string ProgressPercent => _track is { DurationMs: > 0 }
+        ? $"{Math.Clamp(100d * _track.ProgressMs / _track.DurationMs, 0, 100):0.##}%"
+        : "0%";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _pollTask = PollAsync(_stopPolling.Token);
+    }
+
+    private async Task PollAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                await InvokeAsync(RefreshAsync);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (!Spotify.IsConnected)
+        {
+            _track = null;
+            _message = "Spotify ist noch nicht verbunden.";
+            return;
+        }
+
+        try
+        {
+            _track = await Spotify.GetCurrentTrackAsync(_stopPolling.Token);
+            _status = _track?.IsPlaying == true ? "JETZT LÄUFT" : "PAUSIERT";
+            _message = _track is null ? "Gerade wird nichts abgespielt." : null;
+        }
+        catch (HttpRequestException)
+        {
+            _track = null;
+            _message = "Spotify ist momentan nicht erreichbar.";
+        }
+        catch (InvalidOperationException exception)
+        {
+            _track = null;
+            _message = exception.Message;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stopPolling.CancelAsync();
+        if (_pollTask is not null)
+        {
+            await _pollTask;
+        }
+
+        _stopPolling.Dispose();
+    }
+}

@@ -1,0 +1,42 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject NavigationManager Navigation
+@inject SpotifyApiService Spotify
+
+<PageTitle>Spotify OBS Overlay</PageTitle>
+
+<div class="setup-page">
+    <section class="setup-card">
+        <div class="setup-kicker"><span class="spotify-dot"></span> OBS · NOW PLAYING</div>
+        <h1>Dein Spotify-Overlay</h1>
+        <p class="setup-intro">Zeig deinen aktuellen Song live in deinem Stream. Verbinde Spotify einmal und füge danach die Overlay-URL als Browserquelle in OBS hinzu.</p>
+
+        <label for="client-id">Spotify Client-ID</label>
+        <input id="client-id" class="form-control" @bind="_clientId" placeholder="Client-ID aus dem Spotify Developer Dashboard" autocomplete="off" />
+        <button class="btn btn-primary setup-button" @onclick="Connect">Mit Spotify verbinden</button>
+        @if (Spotify.IsConnected)
+        {
+            <p class="connected-note"><span class="spotify-dot"></span> Spotify ist verbunden.</p>
+        }
+
+        <div class="setup-help">
+            <h2>Einrichtung</h2>
+            <ol>
+                <li>Erstelle eine App unter <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a>.</li>
+                <li>Trage diese Redirect-URI in den App-Einstellungen ein: <code>@Spotify.RedirectUri</code></li>
+                <li>Kopiere die Client-ID hierher und verbinde dein Konto.</li>
+            </ol>
+            <p>OBS-Browserquelle: <code>@OverlayUrl</code></p>
+        </div>
+    </section>
+</div>
+
+@code {
+    private string _clientId = string.Empty;
+    private string OverlayUrl => new Uri(new Uri(Navigation.BaseUri), "overlay").ToString();
+
+    private void Connect()
+    {
+        Navigation.NavigateTo($"auth/login?clientId={Uri.EscapeDataString(_clientId)}", forceLoad: true);
+    }
+}
